@@ -1,5 +1,7 @@
 #include <stdio.h>
 #include <dirent.h>
+#include <fcntl.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
@@ -24,6 +26,87 @@
  * the walk anyway.  Comm is pinned via prctl(PR_SET_NAME) early in
  * main so the SIGHUP-respawn child (whose comm is "waybeam-resp"
  * until execv) is correctly distinguished from a fully-running peer. */
+
+#if defined(__arm__)
+#include <ucontext.h>
+/* DEBUG (fork branch debug/cv610-crash-reporter, not for upstream): name a
+ * crash in the daemon's own log.  CV610 venc sometimes segfaults right after
+ * its first frame when started straight after the previous instance exits
+ * (2 in 21 quick restarts, 2026-12-04), and no core was caught.  stderr is
+ * unbuffered and goes to the backend log; everything here is
+ * async-signal-safe (write/open/read/prctl).  To read a report: subtract the
+ * executable's r-xp base (maps dump) from pc/lr and the stack words, then
+ * addr2line -f -e <a -g build of the same commit> (-g does not change code). */
+static void crash_puts(const char *s)
+{
+	ssize_t n = write(STDERR_FILENO, s, strlen(s));
+	(void)n;
+}
+
+static void crash_hex(const char *label, unsigned long v)
+{
+	char b[11];
+	int i;
+
+	b[0] = '0';
+	b[1] = 'x';
+	for (i = 0; i < 8; i++)
+		b[2 + i] = "0123456789abcdef"[(v >> (28 - 4 * i)) & 15u];
+	b[10] = '\0';
+	crash_puts(label);
+	crash_puts(b);
+}
+
+static void crash_handler(int sig, siginfo_t *si, void *ctx)
+{
+	const ucontext_t *uc = ctx;
+	const unsigned long *sp = (const unsigned long *)uc->uc_mcontext.arm_sp;
+	char comm[17] = {0};
+	char buf[512];
+	ssize_t n;
+	int fd, i;
+
+	(void)prctl(PR_GET_NAME, comm, 0, 0, 0);
+	crash_hex("\nCRASH: sig=", (unsigned long)sig);
+	crash_hex(" addr=", (unsigned long)si->si_addr);
+	crash_puts(" thread=");
+	crash_puts(comm);
+	crash_hex(" pc=", uc->uc_mcontext.arm_pc);
+	crash_hex(" lr=", uc->uc_mcontext.arm_lr);
+	crash_hex(" sp=", uc->uc_mcontext.arm_sp);
+	crash_puts("\nCRASH stack:");
+	for (i = 0; sp && i < 48; i++)
+		crash_hex(" ", sp[i]);
+	crash_puts("\nCRASH maps:\n");
+	fd = open("/proc/self/maps", O_RDONLY);
+	if (fd >= 0) {
+		while ((n = read(fd, buf, sizeof(buf))) > 0) {
+			ssize_t w = write(STDERR_FILENO, buf, (size_t)n);
+			(void)w;
+		}
+		close(fd);
+	}
+	crash_puts("CRASH end\n");
+	signal(sig, SIG_DFL);
+	raise(sig);
+}
+
+static void crash_reporter_install(void)
+{
+	static const int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
+	struct sigaction sa;
+	size_t i;
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_sigaction = crash_handler;
+	sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+	sigemptyset(&sa.sa_mask);
+	for (i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++)
+		(void)sigaction(sigs[i], &sa, NULL);
+}
+#else
+static void crash_reporter_install(void) {}
+#endif
 
 static int is_another_waybeam_running(void)
 {
@@ -104,6 +187,7 @@ int main(int argc, char* argv[])
    * suspenders: it guarantees the scanner key regardless of what argv[0]
    * an external caller decides to pass. */
   (void)prctl(PR_SET_NAME, "waybeam", 0, 0, 0);
+  crash_reporter_install();
 
   if (is_another_waybeam_running()) {
     printf("waybeam already running... exiting...\n");

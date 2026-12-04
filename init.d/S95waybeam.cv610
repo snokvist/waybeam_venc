@@ -89,6 +89,20 @@ start()
 	start-stop-daemon -S -m -q -p "$PIDFILE" -x "$DAEMON" -- \
 		>>"$LOGFILE" 2>&1 &
 	sleep 2
+	# DEBUG (fork branch debug/cv610-crash-reporter): a start straight after
+	# the previous daemon exits sometimes segfaults after its first frame,
+	# and a second start has always come up.  Keep the failed run's log
+	# (its CRASH report) and try once more.
+	if ! still_running; then
+		echo "$NAME died during start; log kept in $LOGFILE.failed, retrying once" >&2
+		cp "$LOGFILE" "$LOGFILE.failed"
+		rm -f "$PIDFILE"
+		sleep 2
+		: >"$LOGFILE"
+		start-stop-daemon -S -m -q -p "$PIDFILE" -x "$DAEMON" -- \
+			>>"$LOGFILE" 2>&1 &
+		sleep 2
+	fi
 	if ! still_running; then
 		echo "$NAME failed to start" >&2
 		cat "$LOGFILE" >&2
