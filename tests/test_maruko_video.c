@@ -59,6 +59,18 @@ static int test_maruko_flatten_matches_the_star6e_contract(void)
 	CHECK("mk flatten idr_n_lp detected", out && is_idr == 1);
 	free(out);
 
+	/* A pack that is one NAL (packNum == 0) names its type itself. */
+	packs[0].packetInfo[0].packType.h265Nalu = 0;
+	packs[1].naluType.h265Nalu = 19;
+	is_idr = 0;
+	out = maruko_video_stream_flatten(&stream, &len, &is_idr);
+	CHECK("mk flatten single-NAL idr detected", out && is_idr == 1);
+	free(out);
+	packs[1].naluType.h265Nalu = 1;
+	out = maruko_video_stream_flatten(&stream, &len, &is_idr);
+	CHECK("mk flatten single-NAL trail is not an IRAP", out && is_idr == 0);
+	free(out);
+
 	/* A partly-valid stream must be refused whole, not truncated. */
 	packs[1].packNum = (unsigned int)(sizeof(packs[1].packetInfo) /
 		sizeof(packs[1].packetInfo[0])) + 1;

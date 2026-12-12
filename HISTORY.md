@@ -18,6 +18,21 @@
   bytes and is unaffected.
 - No HTTP API or config change.
 
+## [0.96.22] - 2026-12-12
+
+- **Star6E and Maruko recorder: a keyframe in a single-NAL pack is now
+  seen as one.** `star6e_output_stream_flatten()` and
+  `maruko_video_stream_flatten()` took the keyframe flag only from the
+  per-NAL table (`packetInfo[]`), so a pack that is one NAL
+  (`packNum == 0`), which names its type in `naluType`, was never flagged.
+  The background recorder would then treat such a keyframe as an ordinary
+  frame. The flag now comes from `naluType` for those packs, as
+  `star6e_stream_is_idr()` already did for the stream path.
+- Host tests added in `tests/test_star6e_output.c` and
+  `tests/test_maruko_video.c`. Found by review, not seen on hardware: the
+  Star6E board tested (IMX415) delivers keyframes with the table filled in.
+- No HTTP API or config change.
+
 ## [0.96.21] - 2026-12-12
 
 - **Star6E respawn no longer starts every thread at real-time priority on

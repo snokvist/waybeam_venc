@@ -36,8 +36,14 @@ static size_t stream_payload_bytes(const MI_VENC_Stream_t *stream,
 		if (!pack->data)
 			continue;
 		if (pack->packNum == 0) {
-			if (pack->length > pack->offset)
-				total += pack->length - pack->offset;
+			/* One NAL, described by the pack itself. */
+			unsigned int nalu = (unsigned int)pack->naluType.h265Nalu;
+
+			if (pack->length <= pack->offset)
+				continue;
+			if ((nalu == 19 || nalu == 20) && out_is_idr)
+				*out_is_idr = 1;
+			total += pack->length - pack->offset;
 			continue;
 		}
 		for (k = 0; k < (unsigned int)pack->packNum; ++k) {
