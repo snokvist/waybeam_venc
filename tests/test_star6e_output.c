@@ -1811,7 +1811,7 @@ static int test_star6e_output_frame_ring_single_nal_idr(void)
 	Star6eOutput output;
 	MI_VENC_Pack_t pack;
 	MI_VENC_Stream_t stream;
-	uint8_t data[8] = { 0, 0, 0, 1, 0x26, 0x01, 0xAA, 0xBB };
+	uint8_t data[8] = { 0, 0, 0, 1, 0, 0x01, 0xAA, 0xBB };
 	uint8_t slot[64];
 	uint32_t len = 0;
 	const VencFrameMeta *meta = (const VencFrameMeta *)slot;
@@ -1822,12 +1822,14 @@ static int test_star6e_output_frame_ring_single_nal_idr(void)
 		{ 1, 19, 1 },  /* packetInfo[] path, unchanged */
 	};
 	int failures = 0;
+	int read_ok;
 	unsigned int i;
 
 	CHECK("ring idr prepare", star6e_output_prepare(&setup,
 		"frame-shm://test_single_nal_idr", 0) == 0);
 	CHECK("ring idr init", star6e_output_init(&output, &setup) == 0);
 	for (i = 0; i < sizeof(c) / sizeof(c[0]); ++i) {
+		data[4] = (uint8_t)(c[i].type << 1);  /* bytes agree with the metadata */
 		test_ring_fill_p_frame(&pack, &stream, data, sizeof(data));
 		pack.packNum = c[i].packnum;
 		if (c[i].packnum == 0) {
@@ -1839,10 +1841,12 @@ static int test_star6e_output_frame_ring_single_nal_idr(void)
 		CHECK("ring idr written",
 			star6e_output_send_frame(&output, &stream,
 				NULL, NULL) == sizeof(data));
-		CHECK("ring idr read", venc_frame_ring_read(output.frame_ring,
-			slot, sizeof(slot), &len) == 0 &&
-			len == VENC_FRAME_META_SIZE + sizeof(data));
-		CHECK("ring idr flag matches the NAL type",
+		memset(slot, 0, sizeof(slot));
+		read_ok = venc_frame_ring_read(output.frame_ring, slot,
+			sizeof(slot), &len) == 0 &&
+			len == VENC_FRAME_META_SIZE + sizeof(data);
+		CHECK("ring idr read", read_ok);
+		CHECK("ring idr flag matches the NAL type", read_ok &&
 			!!(meta->flags & VENC_FRAME_FLAG_IDR) == c[i].idr);
 	}
 	star6e_output_teardown(&output);

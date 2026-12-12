@@ -383,7 +383,7 @@ static int test_maruko_frame_ring_single_nal_idr(void)
 	H26xParamSets params;
 	i6c_venc_pack pack;
 	i6c_venc_strm stream;
-	uint8_t data[8] = { 0, 0, 0, 1, 0x26, 0x01, 0xAA, 0xBB };
+	uint8_t data[8] = { 0, 0, 0, 1, 0, 0x01, 0xAA, 0xBB };
 	uint8_t slot[64];
 	uint32_t len = 0;
 	const VencFrameMeta *meta = (const VencFrameMeta *)slot;
@@ -391,6 +391,7 @@ static int test_maruko_frame_ring_single_nal_idr(void)
 		{ 0, 19, 1 }, { 0, 20, 1 }, { 0, 1, 0 }, { 1, 19, 1 },
 	};
 	int failures = 0;
+	int read_ok;
 	unsigned int i;
 
 	memset(&output, 0, sizeof(output));
@@ -401,6 +402,7 @@ static int test_maruko_frame_ring_single_nal_idr(void)
 	CHECK("mk ring idr: output",
 		maruko_output_init_frame_shm(&output, "test_mk_single_nal_idr") == 0);
 	for (i = 0; i < sizeof(c) / sizeof(c[0]); ++i) {
+		data[4] = (uint8_t)(c[i].type << 1);  /* bytes agree with the metadata */
 		memset(&pack, 0, sizeof(pack));
 		memset(&stream, 0, sizeof(stream));
 		pack.data = data;
@@ -416,10 +418,12 @@ static int test_maruko_frame_ring_single_nal_idr(void)
 		stream.packet = &pack;
 		CHECK("mk ring idr: written", maruko_video_send_frame(&stream,
 			&output, &rtp, &params, &cfg, NULL) == sizeof(data));
-		CHECK("mk ring idr: read", venc_frame_ring_read(output.frame_ring,
-			slot, sizeof(slot), &len) == 0 &&
-			len == VENC_FRAME_META_SIZE + sizeof(data));
-		CHECK("mk ring idr: flag matches the NAL type",
+		memset(slot, 0, sizeof(slot));
+		read_ok = venc_frame_ring_read(output.frame_ring, slot,
+			sizeof(slot), &len) == 0 &&
+			len == VENC_FRAME_META_SIZE + sizeof(data);
+		CHECK("mk ring idr: read", read_ok);
+		CHECK("mk ring idr: flag matches the NAL type", read_ok &&
 			!!(meta->flags & VENC_FRAME_FLAG_IDR) == c[i].idr);
 	}
 	maruko_output_teardown(&output);
