@@ -359,8 +359,9 @@ static size_t maruko_send_frame_ring(const i6c_venc_strm *stream,
 
 	/* IDR detection (types 19, 20): per NAL from packetInfo[], or, for a
 	 * pack that is one NAL (packNum == 0), from the pack's own naluType --
-	 * packetInfo[] is not filled then.  Only a pack the loop below writes
-	 * counts. */
+	 * packetInfo[] is not filled then.  The data/length test mirrors the
+	 * write loop below; the completeness check before this already drops
+	 * an access unit with such a pack. */
 	for (i = 0; i < stream->count && !is_idr; ++i) {
 		const i6c_venc_pack *pack = &stream->packet[i];
 		if (pack->packNum > 0) {

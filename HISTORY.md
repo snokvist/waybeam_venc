@@ -8,11 +8,14 @@
   the pack's own `naluType` and leaves `packetInfo[]` unfilled, so a
   keyframe delivered that way reached the ring unflagged (and, with intra
   refresh on, tagged `GDR` with the cycle counter running on instead of
-  reset). Such packs are now read from `naluType`, as
-  `star6e_stream_is_idr()` already does; a pack the writer skips (no data,
-  no payload) does not count. Same gap as the recorder flatten fixed in
-  #192. Found by review, not seen on hardware. Host tests for both
-  backends; CV610 detects keyframes from the bytes and is unaffected.
+  reset). Such packs are now read from `naluType`, the field
+  `star6e_stream_is_idr()` already reads for them, with the same types (19
+  and 20) as the ring's `packetInfo[]` path and the recorder flatten.
+  Same gap as the recorder flatten fixed in #192. Found by review: on a
+  Star6E (IMX415, 720p100, 6 slices and 1 slice) every keyframe came
+  through `packetInfo[]`, and the flag matched the bitstream before and
+  after. Host tests for both backends; CV610 detects keyframes from the
+  bytes and is unaffected.
 - No HTTP API or config change.
 
 ## [0.96.21] - 2026-12-12
