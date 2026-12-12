@@ -1,5 +1,20 @@
 # History
 
+## [0.96.23] - 2026-12-12
+
+- **frame-shm keyframe flag for a single-NAL keyframe (Star6E, Maruko):**
+  the frame-shm producers set `VENC_FRAME_FLAG_IDR` only from
+  `packetInfo[]`. A pack that is one NAL (`packNum == 0`) names its type in
+  the pack's own `naluType` and leaves `packetInfo[]` unfilled, so a
+  keyframe delivered that way reached the ring unflagged (and, with intra
+  refresh on, tagged `GDR` with the cycle counter running on instead of
+  reset). Such packs are now read from `naluType`, as
+  `star6e_stream_is_idr()` already does; a pack the writer skips (no data,
+  no payload) does not count. Same gap as the recorder flatten fixed in
+  #192. Found by review, not seen on hardware. Host tests for both
+  backends; CV610 detects keyframes from the bytes and is unaffected.
+- No HTTP API or config change.
+
 ## [0.96.21] - 2026-12-12
 
 - **Star6E respawn no longer starts every thread at real-time priority on
