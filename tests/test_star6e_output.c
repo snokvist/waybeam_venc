@@ -1985,6 +1985,34 @@ static int test_star6e_flatten_detects_idr(void)
 	out = star6e_output_stream_flatten(&stream, &len, &is_idr);
 	CHECK("flatten trail is not an IRAP", out && is_idr == 0);
 	free(out);
+
+	/* A pack that is one NAL (packNum == 0) names its type itself. */
+	pack.packNum = 0;
+	pack.naluType.h265Nalu = 19;
+	is_idr = 0;
+	out = star6e_output_stream_flatten(&stream, &len, &is_idr);
+	CHECK("flatten single-NAL idr_w_radl detected", out && is_idr == 1);
+	free(out);
+
+	is_idr = 0;
+	pack.naluType.h265Nalu = 20;
+	out = star6e_output_stream_flatten(&stream, &len, &is_idr);
+	CHECK("flatten single-NAL idr_n_lp detected", out && is_idr == 1);
+	free(out);
+
+	is_idr = 1;
+	pack.naluType.h265Nalu = 1;
+	out = star6e_output_stream_flatten(&stream, &len, &is_idr);
+	CHECK("flatten single-NAL trail is not an IRAP", out && is_idr == 0);
+	free(out);
+
+	/* An empty single-NAL pack carries nothing, whatever type it names. */
+	pack.naluType.h265Nalu = 19;
+	pack.offset = 16;
+	is_idr = 1;
+	out = star6e_output_stream_flatten(&stream, &len, &is_idr);
+	CHECK("flatten empty single-NAL pack is no IRAP", !out && is_idr == 0);
+	free(out);
 	return failures;
 }
 
