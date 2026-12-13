@@ -11,6 +11,10 @@ branch only if SigmaStar ships an mhal/chagall firmware with
 `bExternalRingSupport=1` for MHE.** | Supersedes the plan section of
 `LOW_DELAY_PIPELINE.md`.
 
+2026-12-13 addendum (§6c): the one remaining software lever,
+`MI_SYS_EnableChnOutputPortLowLatency`, is accepted on i6e but has no
+effect. CV610 has a `video0.lowLatency` mode; Star6E has no equivalent.
+
 Implementation deltas from the plan below (all on the closed branch, not in
 master): the RING→REALTIME probe and the FRAMEBASE fallback (with frame-base
 input restore) live in `star6e_pipeline_bind_venc0()`; the negotiated link is
@@ -376,6 +380,50 @@ Star6E always falls back to FRAMEBASE, by design.  REALTIME into VENC is
 additionally IMI-gated and unsupported *everywhere* in the SDK samples
 (REALTIME is used only for VIF→VPE), so HW_RING was always the only
 realistic vehicle.
+
+## 6c. Output-port low latency (2026-12-13, `.119` Star6E / IMX335)
+
+`libmi_sys.so` on i6e exports `MI_SYS_EnableChnOutputPortLowLatency`. No
+vendor sample calls it. It does not depend on the bind type, so the VENC
+input mask in §6b does not rule it out. It was the last way left to start
+encoding before the frame ends.
+
+Signature, from disassembling the i6e `libmi_sys.so`: `(const
+MI_SYS_ChnPort_t *port, MI_BOOL enable, MI_U32 lines)`, sent as one ioctl.
+That is three arguments. The i6c (Maruko) header adds a leading
+`u16SocId`.
+
+Probe: venc 0.96.31 with one extra call right after the VPE→VENC bind,
+switched on by an environment variable (branch
+`investigate/star6e-port-lowlatency`, not merged). 1280x720 at 100 fps
+from IMX335, H.265 with 6 slices, 60 s per arm. The values are the
+averages from the `chn0 pass0 pipeline delay` table in
+`/proc/mi_modules/mi_venc/mi_venc0`:
+
+| Arm | Return | `OnPreProcessInputTask` (arrival) | `DequeueInputTask` (encoded) |
+|---|---|---|---|
+| control | — | 10.06 ms | 13.53 ms |
+| VPE port 0, 128 lines (one slice) | `0x0` | 10.06 ms | 13.53 ms |
+| VPE port 0, 32 lines (one CTU row) | `0x0` | 10.06 ms | 13.53 ms |
+| VIF port 0, 128 lines | `0x0` | 10.06 ms | 13.53 ms |
+| control | — | 10.06 ms | 13.53 ms |
+
+In every arm: `bind_Type` 1 (FRAMEBASE), 100.00 fps, and all VENC ISR
+error counters 0. One `[CMDQ] WAIT_TRIG_TIMEOUT` appears per venc restart
+whether or not the call is made.
+
+**Verdict: the call is accepted and does nothing.** The frame still
+reaches the encoder one frame period after capture, the VSYNC-quantized
+handoff measured in `STAR6E_IMX335_LOWLAT_60FPS_MODE_PLAN.md`. Star6E has
+no sub-frame path:
+
+- streaming bind into VENC: refused (§6b);
+- a fast-readout sensor mode at a lower fps: no gain (handoff at the next
+  SOF);
+- output-port low latency: has no effect (this section).
+
+Capture rate is the only lever on Star6E. Revisit only if a SigmaStar
+mhal release changes the MHE `SupportRing` / `SupportImi` capability.
 
 ## 7. Risks
 
